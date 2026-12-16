@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/fractal/core/log"
 )
 
 var (
@@ -22,8 +22,7 @@ var rootCmd = &cobra.Command{
 	Short: rootHelp,
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {
 		// Get a logger
-		logLevel := log.ParseLogLevel(rawLogLevel)
-		logger = log.NewLogger(logLevel)
+		logger = log.NewLogger(rawLogLevel)
 	},
 }
 
