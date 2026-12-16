@@ -104,33 +104,37 @@ func buildChainIDCache(chainRegistryDirectory string, logger *log.Logger) (map[s
 		chainFile := filepath.Join(chainRegistryDirectory, chainName, chainFileName)
 		chainFileContents, err := os.ReadFile(chainFile)
 		if err != nil {
-			logger.Warn().Str("chain", chainName).Err(err).Msg("excluding chain with unreadable chain.json from chain id cache")
+			logger.Warn("excluding chain with unreadable chain.json from chain id cache", "chain", chainName, "error", err)
 			continue
 		}
 
 		chainData := &chainInfo{}
 		err = json.Unmarshal(chainFileContents, chainData)
 		if err != nil {
-			logger.Warn().Str("chain", chainName).Err(err).Msg("excluding chain with malformed chain.json from chain id cache")
+			logger.Warn("excluding chain with malformed chain.json from chain id cache", "chain", chainName, "error", err)
 			continue
 		}
 
 		if chainData.ChainID == "" {
-			logger.Warn().Str("chain", chainName).Msg("excluding chain with missing chain_id from chain id cache")
+			logger.Warn("excluding chain with missing chain_id from chain id cache", "chain", chainName)
 			continue
 		}
 
 		cache[chainData.ChainID] = chainName
 	}
 
-	logger.Debug().Int("num_chains", len(cache)).Msg("built chain id cache")
+	logger.Debug("built chain id cache", "num_chains", len(cache))
 	return cache, nil
 }
 
 /** Public API */
 
 func (s *Server) Start(port int) error {
-	s.logger.Debug().Str("chain_registry_directory", s.chainRegistryDirectory).Str("validator_registry_directory", s.validatorRegistryDirectory).Int("port", port).Msg("starting to serve static content")
+	s.logger.Debug("starting to serve static content",
+		"chain_registry_directory", s.chainRegistryDirectory,
+		"validator_registry_directory", s.validatorRegistryDirectory,
+		"port", port,
+	)
 
 	versionedChainsNamespace := fmt.Sprintf("/%s/%s", apiVersion, chainsNamespace)
 	versionedValidatorsNamespace := fmt.Sprintf("/%s/%s", apiVersion, validatorsNamespace)
@@ -139,29 +143,29 @@ func (s *Server) Start(port int) error {
 	chainRegistryFileServer := http.FileServer(http.Dir(s.chainRegistryDirectory))
 	http.Handle(versionedChainsNamespace, http.StripPrefix(versionedChainsNamespace, chainRegistryFileServer))
 	http.Handle(fmt.Sprintf("%s/", versionedChainsNamespace), http.StripPrefix(fmt.Sprintf("%s/", versionedChainsNamespace), chainRegistryFileServer))
-	s.logger.Debug().Str("endpoint", versionedChainsNamespace).Msg("hosting chain registry")
+	s.logger.Debug("hosting chain registry", "endpoint", versionedChainsNamespace)
 
 	validatorRegistryFileServer := http.FileServer(http.Dir(s.validatorRegistryDirectory))
 	http.Handle(versionedValidatorsNamespace, http.StripPrefix(versionedValidatorsNamespace, validatorRegistryFileServer))
 	http.Handle(fmt.Sprintf("%s/", versionedValidatorsNamespace), http.StripPrefix(fmt.Sprintf("%s/", versionedValidatorsNamespace), validatorRegistryFileServer))
-	s.logger.Debug().Str("endpoint", versionedValidatorsNamespace).Msg("hosting validator registry")
+	s.logger.Debug("hosting validator registry", "endpoint", versionedValidatorsNamespace)
 
 	// Convenience endpoints
 	versionedAllChainsEndpoint := fmt.Sprintf("/%s/%s/%s", apiVersion, chainsNamespace, allChainsEndpoint)
 	http.HandleFunc(versionedAllChainsEndpoint, s.allChains)
 	http.HandleFunc(fmt.Sprintf("%s/", versionedAllChainsEndpoint), s.allChains)
-	s.logger.Debug().Str("endpoint", versionedAllChainsEndpoint).Msg("hosting all chains helper")
+	s.logger.Debug("hosting all chains helper", "endpoint", versionedAllChainsEndpoint)
 
 	versionedChainByIDEndpoint := fmt.Sprintf("/%s/%s/%s", apiVersion, chainsNamespace, chainByIDEndpoint)
 	http.HandleFunc(versionedChainByIDEndpoint, s.chainByID)
 	http.HandleFunc(fmt.Sprintf("%s/", versionedChainByIDEndpoint), s.chainByID)
-	s.logger.Debug().Str("endpoint", versionedChainByIDEndpoint).Msg("hosting chain by id helper")
+	s.logger.Debug("hosting chain by id helper", "endpoint", versionedChainByIDEndpoint)
 
 	// Health endpoint
 	versionedHealthEndpoint := fmt.Sprintf("/%s/health", apiVersion)
 	http.HandleFunc(versionedHealthEndpoint, s.health)
 	http.HandleFunc(fmt.Sprintf("%s/", versionedHealthEndpoint), s.health)
-	s.logger.Debug().Str("endpoint", versionedHealthEndpoint).Msg("hosting health helper")
+	s.logger.Debug("hosting health helper", "endpoint", versionedHealthEndpoint)
 
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%d", port),
@@ -169,7 +173,7 @@ func (s *Server) Start(port int) error {
 	}
 
 	err := server.ListenAndServe()
-	s.logger.Info().Msg("🔌 Planetarium server terminated")
+	s.logger.Info("🔌 Planetarium server terminated")
 	if err != nil {
 		return err
 	}
@@ -181,39 +185,41 @@ func (s *Server) Start(port int) error {
 
 func (s *Server) allChains(w http.ResponseWriter, req *http.Request) {
 	requestMethod := "all_chains"
-	s.logger.Info().Str("method", requestMethod).Msg("💻 handling request")
+	logger := s.logger.With("method", requestMethod)
+	logger.Info("💻 handling request")
 
 	// Walk through all files/folders in the root, looking for folders
 	folders := []string{}
 	err := filepath.WalkDir(s.chainRegistryDirectory, func(path string, directoryEntry fs.DirEntry, err error) error {
-		s.logger.Debug().Str("item", directoryEntry.Name()).Msg("examining item")
+		logger := logger.With("item", directoryEntry.Name())
+		logger.Debug("examining item")
 
 		if err != nil {
-			s.logger.Debug().Str("item", directoryEntry.Name()).Err(err).Msg("error examining item")
+			logger.Error("error examining item", "error", err)
 			return err
 		}
 
 		// Do not process containing directory
 		if directoryEntry.IsDir() && path == s.chainRegistryDirectory {
-			s.logger.Debug().Str("item", directoryEntry.Name()).Str("path", path).Msg("skipping processing of chain-registry root directory")
+			logger.Debug("skipping processing of chain-registry root directory", "path", path)
 			return nil
 		}
 
 		// Skip subdirectories
 		if directoryEntry.IsDir() && filepath.Dir(path) != s.chainRegistryDirectory {
-			s.logger.Debug().Str("item", directoryEntry.Name()).Str("path", path).Msg("skipping subdirectory")
+			logger.Debug("skipping subdirectory", "path", path)
 			return filepath.SkipDir
 		}
 
 		if directoryEntry.IsDir() {
-			s.logger.Debug().Str("item", directoryEntry.Name()).Msg("noting item as a directory")
+			logger.Debug("noting item as a directory")
 			folders = append(folders, directoryEntry.Name())
 		}
-		s.logger.Debug().Str("item", directoryEntry.Name()).Msg("item is not a directory")
+		logger.Debug("item is not a directory")
 		return nil
 	})
 	if err != nil {
-		s.logger.Error().Err(err).Str("method", requestMethod).Msg("🚨 error traversing directories while handling request")
+		logger.Error("🚨 error traversing directories while handling request", "error", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -231,17 +237,18 @@ func (s *Server) allChains(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	err = json.NewEncoder(w).Encode(chains)
 	if err != nil {
-		s.logger.Error().Err(err).Str("method", requestMethod).Msg("🚨 error serializing json while handling request")
+		logger.Error("🚨 error serializing json while handling request", "error", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	s.logger.Info().Str("method", requestMethod).Msg("💡 successfully handled request")
+	logger.Info("💡 successfully handled request")
 }
 
 func (s *Server) chainByID(w http.ResponseWriter, req *http.Request) {
 	requestMethod := "chain_by_id"
-	s.logger.Info().Str("method", requestMethod).Msg("💻 handling request")
+	logger := s.logger.With("method", requestMethod)
+	logger.Info("💻 handling request")
 
 	// Requests are formatted as /v1/chains/id/<chain-id>[/<file>], where <file> defaults to chain.json
 	prefix := fmt.Sprintf("/%s/%s/%s", apiVersion, chainsNamespace, chainByIDEndpoint)
@@ -252,14 +259,14 @@ func (s *Server) chainByID(w http.ResponseWriter, req *http.Request) {
 	}
 
 	if chainID == "" {
-		s.logger.Info().Str("method", requestMethod).Msg("request is missing a chain id")
+		logger.Info("request is missing a chain id")
 		http.Error(w, "missing chain id", http.StatusBadRequest)
 		return
 	}
 
 	chainName, found := s.chainIDCache[chainID]
 	if !found {
-		s.logger.Info().Str("method", requestMethod).Str("chain_id", chainID).Msg("no chain found for requested chain id")
+		logger.Info("no chain found for requested chain id", "chain_id", chainID)
 		http.NotFound(w, req)
 		return
 	}
@@ -270,12 +277,13 @@ func (s *Server) chainByID(w http.ResponseWriter, req *http.Request) {
 	redirectPath := fmt.Sprintf("/%s/%s/%s/%s", apiVersion, chainsNamespace, chainName, escapedFilePath)
 	http.Redirect(w, req, redirectPath, http.StatusFound)
 
-	s.logger.Info().Str("method", requestMethod).Msg("💡 successfully handled request")
+	logger.Info("💡 successfully handled request")
 }
 
 func (s *Server) health(w http.ResponseWriter, req *http.Request) {
 	requestMethod := "health"
-	s.logger.Info().Str("method", requestMethod).Msg("💻 handling request")
+	logger := s.logger.With("method", requestMethod)
+	logger.Info("💻 handling request")
 
 	healthStatus := healthyStatus
 
@@ -284,7 +292,7 @@ func (s *Server) health(w http.ResponseWriter, req *http.Request) {
 	chainAgeCmd.Dir = s.chainRegistryDirectory
 	chainRegistryAge, err := chainAgeCmd.Output()
 	if err != nil {
-		s.logger.Error().Err(err).Msg("error retrieving git commit age for chain registry")
+		logger.Error("error retrieving git commit age for chain registry", "error", err)
 		chainRegistryAge = []byte("")
 		healthStatus = unhealthyStatus
 	}
@@ -293,7 +301,7 @@ func (s *Server) health(w http.ResponseWriter, req *http.Request) {
 	validatorAge.Dir = s.validatorRegistryDirectory
 	validatorRegistryAge, err := validatorAge.Output()
 	if err != nil {
-		s.logger.Error().Err(err).Msg("error retrieving git commit age for validator registry")
+		logger.Error("error retrieving git commit age for validator registry", "error", err)
 		validatorRegistryAge = []byte("")
 		healthStatus = unhealthyStatus
 	}
@@ -303,7 +311,7 @@ func (s *Server) health(w http.ResponseWriter, req *http.Request) {
 	chainCommitCmd.Dir = s.chainRegistryDirectory
 	chainRegistryCommit, err := chainCommitCmd.Output()
 	if err != nil {
-		s.logger.Error().Err(err).Msg("error retrieving git commit for chain registry")
+		logger.Error("error retrieving git commit for chain registry", "error", err)
 		chainRegistryCommit = []byte("")
 		healthStatus = unhealthyStatus
 	}
@@ -312,7 +320,7 @@ func (s *Server) health(w http.ResponseWriter, req *http.Request) {
 	validatorCommitCmd.Dir = s.validatorRegistryDirectory
 	validatorRegistryCommit, err := validatorCommitCmd.Output()
 	if err != nil {
-		s.logger.Error().Err(err).Msg("error retrieving git commit for validator registry")
+		logger.Error("error retrieving git commit for validator registry", "error", err)
 		validatorRegistryCommit = []byte("")
 		healthStatus = unhealthyStatus
 	}
@@ -337,10 +345,10 @@ func (s *Server) health(w http.ResponseWriter, req *http.Request) {
 	// Serialize to json
 	err = json.NewEncoder(w).Encode(response)
 	if err != nil {
-		s.logger.Error().Err(err).Str("method", requestMethod).Msg("🚨 error serializing json while handling request")
+		logger.Error("🚨 error serializing json while handling request", "error", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	s.logger.Info().Str("method", requestMethod).Msg("💡 successfully handled request")
+	logger.Info("💡 successfully handled request")
 }

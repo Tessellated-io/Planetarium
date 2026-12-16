@@ -22,8 +22,7 @@ var rootCmd = &cobra.Command{
 	Short: rootHelp,
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {
 		// Get a logger
-		logLevel := log.ParseLogLevel(rawLogLevel)
-		logger = log.NewLogger(logLevel)
+		logger = log.NewLogger(rawLogLevel)
 	},
 }
 
