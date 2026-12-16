@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tessellated-io/fractal/core/log"
 	"github.com/tessellated-io/pickaxe/arrays"
-	"github.com/tessellated-io/pickaxe/log"
 )
 
 /** Constants */
