@@ -5,7 +5,7 @@ go 1.26.11
 require (
 	github.com/spf13/cobra v1.8.0
 	github.com/tessellated-io/fractal/core v0.23.12
-	github.com/tessellated-io/pickaxe v1.3.3
+	github.com/tessellated-io/pickaxe v1.3.4
 )
 
 require (
