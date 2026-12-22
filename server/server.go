@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/tessellated-io/fractal/core/log"
-	"github.com/tessellated-io/pickaxe/arrays"
+	"github.com/tessellated-io/pickaxe/slicesx"
 )
 
 /** Constants */
@@ -225,7 +225,7 @@ func (s *Server) allChains(w http.ResponseWriter, req *http.Request) {
 	}
 
 	// Filter out folders that are special or metadata
-	chains := arrays.Filter(folders, func(input string) bool {
+	chains := slicesx.Filter(folders, func(input string) bool {
 		isHidden := strings.HasPrefix(input, ".")
 		isMetadata := strings.HasPrefix(input, "_")
 		isTestnet := strings.EqualFold("testnets", input)
