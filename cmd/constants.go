@@ -10,13 +10,6 @@ const (
 	defaultListenPort = 5353
 )
 
-// Versions and such
-var (
-	ProductVersion string
-	GoVersion      string
-	GitRevision    string
-)
-
 // Commands
 var (
 	rootHelp  = fmt.Sprintf("%s is a server to run the cosmos chain directory", productName)
